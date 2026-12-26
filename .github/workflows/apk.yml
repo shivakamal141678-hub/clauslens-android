@@ -1,0 +1,91 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Create Android project
+        run: |
+          mkdir -p app/src/main/java/com/shiva/clauslens
+
+          cat > settings.gradle << 'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+
+          cat > app/build.gradle << 'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'com.shiva.clauslens'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.shiva.clauslens'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml << 'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <application android:label="ClausLens"
+                  android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/shiva/clauslens/MainActivity.java << 'EOF'
+          package com.shiva.clauslens;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  Intent tab = new Intent(Intent.ACTION_VIEW,
+                      Uri.parse("https://clauslens-cepaqpv47fhtarhqiiv7mg.streamlit.app/"));
+                  // Ask the browser for an in-app tab (Custom Tab)
+                  Bundle extras = new Bundle();
+                  extras.putBinder("android.support.customtabs.extra.SESSION", null);
+                  tab.putExtras(extras);
+                  try {
+                      startActivity(tab);
+                  } catch (Exception e) {
+                      android.widget.Toast.makeText(this, "Please install Chrome",
+                          android.widget.Toast.LENGTH_LONG).show();
+                  }
+                  finish();
+              }
+          }
+          EOF
+      - name: Build
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClausLens-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
